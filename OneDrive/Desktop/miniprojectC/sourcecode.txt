@@ -1,0 +1,384 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+// Structure for each transaction
+typedef struct {
+    char date[30];
+    char type[20];
+    char itemName[50];
+    int quantity;
+    float amount;
+} Transaction;
+
+// Structure for each storekeeper
+typedef struct {
+    char name[50];
+    char password[20];
+} Storekeeper;
+
+// Structure for store management
+typedef struct {
+    char itemName[50];
+    int stockQuantity;
+    float price;
+    Transaction transactions[100];
+    int transactionCount;
+} StockItem;
+
+// Structure for customer
+typedef struct {
+    char name[50];
+    int visitCount;
+} Customer;
+
+Customer customers[100];
+int customerCount = 0;
+float totalRevenue = 0.0;
+int totalIncomingStock = 0;
+int totalOutgoingStock = 0;
+float monthlyRevenue[12] = {0};
+int monthlyIncomingStock[12] = {0};
+int monthlyOutgoingStock[12] = {0};
+
+// Function prototypes
+void currentDate(char *buffer);
+int authenticate(Storekeeper *keepers, int keeperCount, char *password);
+void addItem(StockItem *stock, int *stockCount);
+void updateStock(StockItem *stock, int stockCount);
+void viewStock(StockItem *stock, int stockCount);
+void transactionHistory(StockItem *stock, int stockCount);
+void generateBill(StockItem *stock, int stockCount);
+void annualSummary();
+int findOrAddCustomer(char *customerName);
+
+int main() {
+    Storekeeper keepers[10];
+    StockItem stock[100];
+    int stockCount = 0, keeperCount = 0;
+    int choice;
+
+    printf("Welcome to the Store Management and Billing System\n");
+
+    // Adding storekeeper details
+    printf("Enter the number of storekeepers: ");
+    scanf("%d", &keeperCount);
+
+     for (int i = 0; i < keeperCount; i++) {
+        printf("\nStorekeeper %d\n", i + 1);
+        printf("Enter storekeeper name: ");
+        scanf(" %[^\n]", keepers[i].name);
+
+        while (1) {
+            int duplicate = 0;
+            printf("Enter storekeeper password: ");
+            scanf(" %s", keepers[i].password);
+
+            for (int j = 0; j < i; j++) {
+                if (strcmp(keepers[j].password, keepers[i].password) == 0) {
+                    duplicate = 1;
+                    printf("This password already exists! Please choose a different one.\n");
+                    break;
+                }
+            }
+            if (!duplicate) break;
+        }
+    }
+
+    while (1) {
+        printf("\n1. Storekeeper Login\n");
+        printf("2. Generate Bill\n");
+        printf("3. View Stock\n");
+        printf("4. View Annual Summary\n");
+        printf("5. Exit\n");
+        printf("Enter your choice: ");
+        scanf("%d", &choice);
+
+        if (choice == 1) {
+            char password[20];
+            printf("Enter password: ");
+            scanf("%s", password);
+
+            int keeperIndex = authenticate(keepers, keeperCount, password);
+            if (keeperIndex != -1) {
+                printf("Welcome, %s!\n", keepers[keeperIndex].name);
+
+                while (1) {
+                    printf("\nStore Management System\n");
+                    printf("1. Add Item\n");
+                    printf("2. Update Stock\n");
+                    printf("3. Logout\n");
+                    printf("Enter your choice: ");
+                    scanf("%d", &choice);
+
+                    switch (choice) {
+                        case 1:
+                            addItem(stock, &stockCount);
+                            break;
+                        case 2:
+                            updateStock(stock, stockCount);
+                            break;
+                        case 3:
+                            printf("Logging out...\n");
+                            goto logout;
+                        default:
+                            printf("Invalid choice! Try again.\n");
+                    }
+                }
+
+            logout:
+                continue;
+
+            } else {
+                printf("Invalid password! Try again.\n");
+            }
+
+        } else if (choice == 2) {
+            generateBill(stock, stockCount);
+        } else if (choice == 3) {
+            viewStock(stock, stockCount);
+        } else if (choice == 4) {
+            annualSummary();
+        } else if (choice == 5) {
+            printf("Exiting the program. Goodbye!\n");
+            break;
+        } else {
+            printf("Invalid choice! Please try again.\n");
+        }
+    }
+
+    return 0;
+}
+
+// Function to get the current date and time
+void currentDate(char *buffer) {
+    time_t t = time(NULL);
+    struct tm tm = *localtime(&t);
+    sprintf(buffer, "%04d-%02d-%02d %02d:%02d:%02d",
+            tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+            tm.tm_hour, tm.tm_min, tm.tm_sec);
+}
+
+// Function to authenticate a storekeeper
+int authenticate(Storekeeper *keepers, int keeperCount, char *password) {
+    for (int i = 0; i < keeperCount; i++) {
+        if (strcmp(keepers[i].password, password) == 0) {
+            return i;  // Return the index of the authenticated storekeeper
+        }
+    }
+    return -1;  // Return -1 if authentication fails
+}
+
+// Function to add a new item to the stock
+void addItem(StockItem *stock, int *stockCount) {
+    printf("Enter item name: ");
+scanf(" %[^\n]", stock[*stockCount].itemName);
+    printf("Enter initial stock quantity: ");
+    scanf("%d", &stock[*stockCount].stockQuantity);
+    printf("Enter item price: ");
+    scanf("%f", &stock[*stockCount].price);
+    stock[*stockCount].transactionCount = 0;
+    totalIncomingStock += stock[*stockCount].stockQuantity;
+
+    time_t t = time(NULL);
+    struct tm tm = *localtime(&t);
+    monthlyIncomingStock[tm.tm_mon] += stock[*stockCount].stockQuantity;
+
+    printf("Item added successfully!\n");
+    (*stockCount)++;
+}
+
+// Function to update the stock
+void updateStock(StockItem *stock, int stockCount) {
+    char itemName[50];
+    int quantity, found = 0;
+    printf("Enter item name to update: ");
+scanf(" %[^\n]", itemName);
+
+    for (int i = 0; i < stockCount; i++) {
+        if (strcmp(stock[i].itemName, itemName) == 0) {
+            found = 1;
+            printf("Enter quantity to add/remove (negative to remove): ");
+            scanf("%d", &quantity);
+
+            if (stock[i].stockQuantity + quantity >= 0) {
+                stock[i].stockQuantity += quantity;
+                if (quantity > 0) {
+                    totalIncomingStock += quantity;
+
+                    time_t t = time(NULL);
+                    struct tm tm = *localtime(&t);
+                    monthlyIncomingStock[tm.tm_mon] += quantity;
+
+                } else {
+                    totalOutgoingStock += abs(quantity);
+
+                    time_t t = time(NULL);
+                    struct tm tm = *localtime(&t);
+                    monthlyOutgoingStock[tm.tm_mon] += abs(quantity);
+                }
+
+                // Record the transaction
+                currentDate(stock[i].transactions[stock[i].transactionCount].date);
+                strcpy(stock[i].transactions[stock[i].transactionCount].type,
+                       quantity > 0 ? "Add" : "Remove");
+                strcpy(stock[i].transactions[stock[i].transactionCount].itemName,
+                       itemName);
+                stock[i].transactions[stock[i].transactionCount].quantity =
+                    abs(quantity);
+                stock[i].transactions[stock[i].transactionCount].amount = 0.0;
+                stock[i].transactionCount++;
+                printf("Stock updated successfully!\n");
+            } else {
+                printf("Insufficient stock to remove!\n");
+            }
+            return;
+        }
+    }
+    if (!found) {
+        printf("Item not found in stock!\n");
+    }
+}
+
+// Function to view the stock details
+void viewStock(StockItem *stock, int stockCount) {
+    printf("\nStock Details:\n");
+    for (int i = 0; i < stockCount; i++) {
+        printf("Item: %s, Quantity: %d, Price: %.2f\n",
+               stock[i].itemName, stock[i].stockQuantity, stock[i].price);
+    }
+}
+
+// Function to generate a bill with receipt functionality
+void generateBill(StockItem *stock, int stockCount) {
+    char customerName[50];
+    char itemName[50];
+    int quantity, found = 0;
+    float total = 0;
+
+    char purchasedItems[100][50];
+    int purchasedQuantities[100];
+    float purchasedPrices[100];
+    int purchaseIndex = 0;
+
+    printf("Enter customer name: ");
+ scanf(" %[^\n]", customerName);
+
+    int customerIndex = findOrAddCustomer(customerName);
+    int isReturningCustomer = (customers[customerIndex].visitCount > 1);
+
+    while (1) {
+        printf("Enter item name (or type 'done' to finish): ");
+scanf(" %[^\n]", itemName);
+
+        if (strcmp(itemName, "done") == 0) {
+            break;
+        }
+
+        found = 0;
+        for (int i = 0; i < stockCount; i++) {
+            if (strcmp(stock[i].itemName, itemName) == 0) {
+                found = 1;
+                printf("Enter quantity to purchase: ");
+                scanf("%d", &quantity);
+
+                if (stock[i].stockQuantity >= quantity) {
+                    stock[i].stockQuantity -= quantity;
+                    totalOutgoingStock += quantity;
+
+                    time_t t = time(NULL);
+                    struct tm tm = *localtime(&t);
+                    monthlyOutgoingStock[tm.tm_mon] += quantity;
+
+                    total += stock[i].price * quantity;
+                    totalRevenue += stock[i].price * quantity;
+                    monthlyRevenue[tm.tm_mon] += stock[i].price * quantity;
+
+                    // Store purchased items for receipt
+                    strcpy(purchasedItems[purchaseIndex], stock[i].itemName);
+                    purchasedQuantities[purchaseIndex] = quantity;
+                    purchasedPrices[purchaseIndex] = stock[i].price * quantity;
+                    purchaseIndex++;
+
+                    // Record the transaction
+                    currentDate(stock[i].transactions[stock[i].transactionCount].date);
+                    strcpy(stock[i].transactions[stock[i].transactionCount].type, "Purchase");
+                    strcpy(stock[i].transactions[stock[i].transactionCount].itemName, itemName);
+                    stock[i].transactions[stock[i].transactionCount].quantity = quantity;
+                    stock[i].transactions[stock[i].transactionCount].amount = stock[i].price * quantity;
+                    stock[i].transactionCount++;
+
+                    printf("Item added to bill: %s, Quantity: %d, Subtotal: %.2f\n",
+                           stock[i].itemName, quantity, stock[i].price * quantity);
+                } else {
+                    printf("Insufficient stock for this purchase.\n");
+                }
+                break;
+            }
+        }
+
+        if (!found) {
+            printf("Item not found in stock!\n");
+        }
+    }
+
+    float discount = 0;
+    if (isReturningCustomer) {
+        discount = total * 0.1;
+        total -= discount;
+    }
+
+    time_t now;
+    time(&now);
+    struct tm *local = localtime(&now);
+
+    printf("\n********************************\n");
+    printf("      WELCOME TO OUR STORE\n");
+    printf("********************************\n\n");
+
+    printf("Customer Name: %s\n", customerName);
+    printf("Date: %02d-%02d-%04d\n", local->tm_mday, local->tm_mon + 1, local->tm_year + 1900);
+    printf("Time: %02d:%02d:%02d\n\n", local->tm_hour, local->tm_min, local->tm_sec);
+
+    printf("Items Purchased:\n");
+    printf("%-15s %-10s %-10s\n", "Item Name", "Quantity", "Price");
+    for (int i = 0; i < purchaseIndex; i++) {
+        printf("%-15s %-10d LKR%-10.2f\n", purchasedItems[i], purchasedQuantities[i], purchasedPrices[i]);
+    }
+
+    printf("\nTotal: LKR%.2f\n", total);
+    if (isReturningCustomer) {
+        printf("Returning Customer Discount: -LKR%.2f\n", discount);
+    }
+    printf("\n********************************\n");
+    printf("      THANK YOU! VISIT AGAIN!\n");
+    printf("********************************\n");
+}
+
+// Function to find or add a customer
+int findOrAddCustomer(char *customerName) {
+    for (int i = 0; i < customerCount; i++) {
+        if (strcmp(customers[i].name, customerName) == 0) {
+            customers[i].visitCount++;
+            return i;
+        }
+    }
+    // Add new customer
+    strcpy(customers[customerCount].name, customerName);
+    customers[customerCount].visitCount = 1;
+    customerCount++;
+    return customerCount - 1;
+}
+
+// Function to display the annual summary
+void annualSummary() {
+    printf("\n********** ANNUAL SUMMARY **********\n");
+    for (int i = 0; i < 12; i++) {
+        printf("Month %d:\n", i + 1);
+        printf("  Total Revenue: LKR%.2f\n", monthlyRevenue[i]);
+        printf("  Total Incoming Stock: %d items\n", monthlyIncomingStock[i]);
+        printf("  Total Outgoing Stock: %d items\n", monthlyOutgoingStock[i]);
+    }
+    printf("************************************\n");
+}
